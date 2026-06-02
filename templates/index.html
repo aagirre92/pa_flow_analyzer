@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Power Automate Flow Analyzer</title>
+  <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<!-- ─── Header ─── -->
+<header class="app-header">
+  <div class="brand">
+    <div class="brand-mark">
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M13 2L3 14h7v8l10-12h-7l2-8z" fill="#F06596" stroke="#9d174d" stroke-width="1.2" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <div class="brand-text">
+      <h1>Flow Analyzer</h1>
+      <span class="loaded-file" id="loadedFile"></span>
+    </div>
+  </div>
+
+  <div class="toolbar" id="toolbar" style="display:none">
+    <select id="flowSelector" class="flow-selector">
+      <option value="">— Select a flow —</option>
+    </select>
+    <button id="btnExpandAll" class="btn-ghost" title="Expand all containers">Expand all</button>
+    <button id="btnCollapseAll" class="btn-ghost" title="Collapse all containers">Collapse all</button>
+    <button id="btnDownloadSvg" class="btn-primary" title="Download diagram as SVG">
+      <svg width="14" height="14" viewBox="0 0 20 20" fill="currentColor"><path d="M10 2a1 1 0 011 1v8.586l2.293-2.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L9 11.586V3a1 1 0 011-1zM3 15a1 1 0 011 1v1h12v-1a1 1 0 112 0v1a2 2 0 01-2 2H4a2 2 0 01-2-2v-1a1 1 0 011-1z"/></svg>
+      Download SVG
+    </button>
+    <button id="btnNewUpload" class="btn-ghost" title="Upload another solution">↑ New file</button>
+  </div>
+</header>
+
+<!-- ─── Upload Screen ─── -->
+<section id="uploadScreen" class="upload-screen">
+  <div class="upload-card">
+    <div class="upload-illustration">
+      <svg viewBox="0 0 64 64" fill="none">
+        <rect x="8" y="14" width="48" height="40" rx="3" fill="#fce7f3" stroke="#F06596" stroke-width="1.5"/>
+        <path d="M22 30 L32 20 L42 30" stroke="#9d174d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <line x1="32" y1="20" x2="32" y2="42" stroke="#9d174d" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <h2>Analyze a Power Automate solution</h2>
+    <p class="upload-hint">Drop or browse a <code>.zip</code> solution exported from Power Automate.<br>
+       Both cloud flows and desktop (PAD) flows will be parsed.</p>
+
+    <div id="dropZone" class="drop-zone">
+      <input type="file" id="fileInput" accept=".zip" hidden>
+      <div class="drop-inner">
+        <span class="drop-label">Drop your solution .zip here</span>
+        <span class="drop-or">— or —</span>
+        <button class="btn-primary" id="btnBrowse">Browse file</button>
+      </div>
+    </div>
+
+    <div id="uploadProgress" class="upload-progress" style="display:none">
+      <div class="spinner"></div>
+      <span>Parsing solution…</span>
+    </div>
+    <div id="uploadError" class="upload-error" style="display:none"></div>
+  </div>
+</section>
+
+<!-- ─── Main App (hidden until upload) ─── -->
+<main id="mainApp" class="main-app" style="display:none">
+
+  <!-- Sidebar with metrics -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <span id="flowBadge" class="flow-badge">CLOUD</span>
+      <h3 id="flowTitle" class="flow-title">Flow Name</h3>
+    </div>
+
+    <div class="metric-card">
+      <span class="metric-label">Complexity</span>
+      <div class="complexity-bar">
+        <div class="complexity-fill" id="complexityFill"></div>
+      </div>
+      <span class="complexity-label" id="complexityLabel">—</span>
+    </div>
+
+    <!-- Cloud metrics -->
+    <div id="cloudMetrics">
+      <div class="metric-grid">
+        <div class="metric-box"><span class="metric-num" id="mTotalActions">—</span><span class="metric-desc">Total actions</span></div>
+        <div class="metric-box"><span class="metric-num" id="mTopLevel">—</span><span class="metric-desc">Top-level</span></div>
+        <div class="metric-box"><span class="metric-num" id="mConditions">—</span><span class="metric-desc">Conditions</span></div>
+        <div class="metric-box"><span class="metric-num" id="mLoops">—</span><span class="metric-desc">Loops</span></div>
+        <div class="metric-box"><span class="metric-num" id="mScopes">—</span><span class="metric-desc">Scopes</span></div>
+        <div class="metric-box"><span class="metric-num" id="mVariables">—</span><span class="metric-desc">Variables</span></div>
+      </div>
+      <div class="metric-section">
+        <h4>Trigger</h4>
+        <div class="tag-list" id="mTrigger"></div>
+      </div>
+      <div class="metric-section">
+        <h4>Connectors</h4>
+        <div class="tag-list" id="mConnectors"></div>
+      </div>
+      <div class="metric-section">
+        <h4>Action types</h4>
+        <div id="mActionTypes"></div>
+      </div>
+    </div>
+
+    <!-- Desktop metrics -->
+    <div id="desktopMetrics" style="display:none">
+      <div class="metric-grid">
+        <div class="metric-box"><span class="metric-num" id="dSubflows">—</span><span class="metric-desc">Subflows</span></div>
+        <div class="metric-box"><span class="metric-num" id="dTotalActions">—</span><span class="metric-desc">Actions</span></div>
+        <div class="metric-box"><span class="metric-num" id="dVariables">—</span><span class="metric-desc">Variables</span></div>
+        <div class="metric-box"><span class="metric-num" id="dModules">—</span><span class="metric-desc">Modules</span></div>
+      </div>
+      <div class="metric-section">
+        <h4>Input parameters</h4>
+        <div class="tag-list io-list" id="dInputVars"></div>
+      </div>
+      <div class="metric-section">
+        <h4>Output parameters</h4>
+        <div class="tag-list io-list" id="dOutputVars"></div>
+      </div>
+      <div class="metric-section">
+        <h4>Modules used</h4>
+        <div class="tag-list" id="dModuleList"></div>
+      </div>
+      <div class="metric-section">
+        <h4>Action breakdown</h4>
+        <div id="dActionBreakdown"></div>
+      </div>
+      <div class="metric-section">
+        <h4>Subflows</h4>
+        <div id="dSubflowList" class="subflow-list"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Canvas / diagram pane -->
+  <section class="canvas-pane" id="canvasPane">
+    <div class="canvas-toolbar">
+      <div class="zoom-controls">
+        <button class="btn-icon" id="btnZoomOut" title="Zoom out">−</button>
+        <span class="zoom-label" id="zoomLabel">100%</span>
+        <button class="btn-icon" id="btnZoomIn" title="Zoom in">+</button>
+        <button class="btn-icon" id="btnZoomFit" title="Fit to screen">⊡</button>
+      </div>
+      <span class="canvas-info" id="canvasInfo"></span>
+      <span class="canvas-hint">Click any action for details · drag to pan · scroll to zoom</span>
+    </div>
+    <div class="canvas-scroll" id="canvasScroll">
+      <div class="canvas-inner" id="canvasInner">
+        <div id="flowRoot" class="flow-root"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ─── Details panel (slides in from the right) ─── -->
+<div id="detailsBackdrop" class="details-backdrop" hidden></div>
+<aside id="detailsPanel" class="details-panel" hidden aria-hidden="true">
+  <header class="details-header">
+    <div class="details-header-text">
+      <div class="details-eyebrow" id="dpEyebrow">ACTION</div>
+      <h3 class="details-title" id="dpTitle">—</h3>
+      <div class="details-subtitle" id="dpSubtitle"></div>
+    </div>
+    <button class="details-close" id="dpClose" title="Close (Esc)" aria-label="Close">×</button>
+  </header>
+  <div class="details-body" id="dpBody">
+    <!-- sections injected here -->
+  </div>
+</aside>
+
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

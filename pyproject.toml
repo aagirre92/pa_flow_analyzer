@@ -1,0 +1,9 @@
+[project]
+name = "flow-analyzer"
+version = "0.1.0"
+description = "Power Automate Cloud + Desktop flow analyzer web app"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "flask>=3.1.3",
+]
